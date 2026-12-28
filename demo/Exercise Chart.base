@@ -1,0 +1,20 @@
+filters:
+  and:
+    - file.path == this.file.path
+formulas:
+  logs: 'file.backlinks.map(value.asFile()).filter(value.hasTag("workouts") && !value.inFolder("Log/templates") && value.properties.date_of_workout && value.properties.exercise.linksTo(file) && /^\s*\d+(\.\d+|,\d{1,2})?\s*(lbs?|pounds?|#|kgs?|kilos?|kilograms?)?\.?\s*$/i.matches(if(!value.properties.weight.isEmpty(), value.properties.weight.toString(), value.properties.weight_lbs.toString() + " lbs"))).map(date(value.properties.date_of_workout).format("YYYY-MM-DD") + "|" + value.basename + "|" + if(/lb|pound|#/i.matches(if(!value.properties.weight.isEmpty(), value.properties.weight.toString(), value.properties.weight_lbs.toString() + " lbs")), (number(if(!value.properties.weight.isEmpty(), value.properties.weight.toString(), value.properties.weight_lbs.toString() + " lbs").replace(/[^\d.,]/g, "").replace(",", ".").replace(/\.$/, "")) * 0.45359237).round(2), number(if(!value.properties.weight.isEmpty(), value.properties.weight.toString(), value.properties.weight_lbs.toString() + " lbs").replace(/[^\d.,]/g, "").replace(",", ".").replace(/\.$/, "")))).unique().sort()'
+  weights: 'formula.logs.map(number(value.split("|")[2]))'
+  low: 'formula.weights.min()'
+  high: 'formula.weights.max()'
+  points: 'formula.weights.map((50 + index * 540 / max(formula.weights.length - 1, 1)).round(1) + "," + (155 - (value - formula.low) / max(formula.high - formula.low, 1) * 135).round(1))'
+  dots: 'formula.logs.map("<circle r=\"4\" style=\"fill:var(--interactive-accent)\" cx=\"" + formula.points[index].split(",")[0] + "\" cy=\"" + formula.points[index].split(",")[1] + "\"><title>" + value.split("|")[0] + ": " + value.split("|")[2] + " kg</title></circle>").join("")'
+  chart: 'if(formula.logs.length == 0, "No workouts with a weight logged yet", html("<svg viewBox=\"0 0 600 190\" width=\"600\" role=\"img\" style=\"max-width:100%;height:auto;font-size:12px;fill:var(--text-muted)\"><title>Weight in kg over time</title><g style=\"stroke:var(--background-modifier-border)\"><line x1=\"45\" x2=\"595\" y1=\"20\" y2=\"20\"/><line x1=\"45\" x2=\"595\" y1=\"155\" y2=\"155\"/></g><text x=\"38\" y=\"24\" text-anchor=\"end\">" + if(formula.high > formula.low, formula.high, "") + "</text><text x=\"38\" y=\"159\" text-anchor=\"end\">" + formula.low + "</text><text x=\"45\" y=\"180\">" + formula.logs[0].split("|")[0] + "</text><text x=\"595\" y=\"180\" text-anchor=\"end\">" + formula.logs[formula.logs.length - 1].split("|")[0] + "</text><polyline fill=\"none\" stroke-width=\"2\" style=\"stroke:var(--interactive-accent)\" points=\"" + formula.points.join(" ") + "\"/>" + formula.dots + "</svg>"))'
+properties:
+  formula.chart:
+    displayName: Weight (kg)
+views:
+  - type: list
+    name: Weight Over Time
+    markers: none
+    order:
+      - formula.chart

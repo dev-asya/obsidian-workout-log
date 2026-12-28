@@ -1,86 +1,201 @@
+"""Tidies the workout logs and makes sure every exercise has its own page.
+
+Run it from Obsidian by clicking the link in "Gym Log", or with:
+    python "Exercise Seperator.py"
+
+It only needs Python 3 (no extra packages), it can be run from any folder, and it is
+safe to run as often as you like: anything that is already correct is left alone.
+
+What it does:
+  1. Upgrades old workout logs so Obsidian can use them without plugins:
+       exercise: " Row"       ->  exercise: "[[Row]]"   (a link to the exercise page)
+       sets: "2" / reps: "8"  ->  sets: 2 / reps: 8     (real numbers)
+       type: " 2 Circuit"     ->  type: "2 Circuit"     (no stray spaces)
+       weight: "29"           ->  weight: 29
+       weight: "155 lbs"      ->  weight_lbs: 155       (converted to kg live in Obsidian)
+     Anything it does not recognise is left exactly as it was.
+  2. Creates a page in "Exercises" for every logged exercise that does not have one,
+     using "Log/templates/exercise_page.md". Pages that have content are never changed.
+"""
+
 import os
 import re
-from collections import defaultdict
+import sys
+from pathlib import Path
+from urllib.parse import quote_plus
 
-# Folder containing markdown files
-input_folder_path = 'demo\Log\workouts'
-output_folder_path = 'demo\Exercises'
-# Dictionary to store data by exercise
-workouts_by_exercise = defaultdict(list)
+VAULT = Path(__file__).resolve().parent
+WORKOUTS_FOLDER = VAULT / "Log" / "workouts"
+EXERCISES_FOLDER = VAULT / "Exercises"
+PAGE_TEMPLATE = VAULT / "Log" / "templates" / "exercise_page.md"
 
-# Function to extract properties from markdown file
-def extract_properties(file_content):
-    properties = {}
-    # Regular expression to extract properties
-    regex = r"(\w+):\s*(.*)"
-    matches = re.findall(regex, file_content)
-    for match in matches:
-        key, value = match
-        properties[key] = value
+# The properties block at the top of a note, between the two "---" lines
+FRONTMATTER = re.compile(r"\A\ufeff?---[ \t]*\r?\n(.*?)^---[ \t]*(?:\r?\n|\Z)", re.DOTALL | re.MULTILINE)
+# Characters that cannot be used in a file name or in an Obsidian link
+NOT_ALLOWED_IN_NAME = re.compile(r'[\\/:*?"<>|#^\[\]]')
+# "29", "13.5", "13,5", "70 kg", "155 lbs", "155 pounds", "155#"
+WEIGHT = re.compile(r"((?:0|[1-9]\d*)(?:\.\d+|,\d{1,2})?)\s*(?:(lbs?|pounds?|#)|kgs?|kilos?|kilograms?)?\.?", re.IGNORECASE)
+
+
+def read(path):
+    # newline="" keeps the file's own line endings
+    with open(path, encoding="utf-8", newline="") as file:
+        return file.read()
+
+
+def write(path, text):
+    with open(path, "w", encoding="utf-8", newline="") as file:
+        file.write(text)
+
+
+def get_property(properties, name):
+    """Return the text of a one-line property without its quotes, or None if it is missing."""
+    match = re.search(rf"^{name}:[ \t]*(.*?)[ \t]*\r?$", properties, re.MULTILINE)
+    if not match:
+        return None
+    value = match.group(1)
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1]
+    return value
+
+
+def set_property(properties, name, yaml_value):
+    # [^\r\n]* leaves the line ending as it was
+    return re.sub(rf"^{name}:[^\r\n]*", lambda _: f"{name}: {yaml_value}", properties, count=1, flags=re.MULTILINE)
+
+
+def exercise_name(value):
+    """'[[Exercises/Row|My row]]' -> 'Row',  ' Row' -> 'Row'"""
+    value = value.strip()
+    link = re.fullmatch(r"\[\[([^\[\]]+)\]\]", value)
+    if link:
+        target = re.split(r"[|#]", link.group(1))[0]
+        value = target.split("/")[-1].strip()
+        if value.lower().endswith(".md"):
+            value = value[:-3]
+    return value
+
+
+def upgrade_properties(properties):
+    exercise = get_property(properties, "exercise")
+    if exercise and exercise.strip() and not exercise.strip().startswith("[["):
+        if not NOT_ALLOWED_IN_NAME.search(exercise):
+            properties = set_property(properties, "exercise", f'"[[{exercise.strip()}]]"')
+
+    for name in ("sets", "reps"):
+        value = get_property(properties, name)
+        if value and re.fullmatch(r"\s*\d+\s*", value):
+            if not re.search(rf"^{name}: \d+\r?$", properties, re.MULTILINE):
+                properties = set_property(properties, name, int(value))
+
+    workout_type = get_property(properties, "type")
+    if workout_type and workout_type != workout_type.strip():
+        properties = set_property(properties, "type", f'"{workout_type.strip()}"')
+
+    return upgrade_weight(properties)
+
+
+def upgrade_weight(properties):
+    value = get_property(properties, "weight")
+    match = WEIGHT.fullmatch(value.strip()) if value else None
+    if not match:
+        return properties
+    number = match.group(1).replace(",", ".")
+    if not match.group(2):
+        if re.search(rf"^weight: {re.escape(number)}\r?$", properties, re.MULTILINE):
+            return properties
+        return set_property(properties, "weight", number)
+    pounds = get_property(properties, "weight_lbs")
+    if pounds is None:
+        return re.sub(r"^weight:[^\r\n]*", f"weight_lbs: {number}", properties, count=1, flags=re.MULTILINE)
+    if not pounds.strip():
+        properties = set_property(properties, "weight_lbs", number)
+        return re.sub(r"^weight:[^\r\n]*", "weight:", properties, count=1, flags=re.MULTILINE)
     return properties
 
-# Read each markdown file in the folder
-for filename in os.listdir(input_folder_path):
-    if filename.endswith('.md'):  # Ensure we're only reading markdown files
-        file_path = os.path.join(input_folder_path, filename)
-        
-        with open(file_path, 'r') as file:
-            content = file.read()
-            properties = extract_properties(content)
-            
-            # Ensure the exercise property is in the file
-            if 'exercise' in properties:
-                exercise = properties['exercise']
-                
-                # Append the workout data to the dictionary
-                workouts_by_exercise[exercise].append({
-                    'date_of_workout': properties.get('date_of_workout'),
-                    'sets': properties.get('sets')[1:-1],
-                    'reps': properties.get('reps')[1:-1],
-                    'weight': properties.get('weight'), # "[1:-1]" is not present here, because some of the workout files have weight written in imperial pounds in the form ' "X lbs" '. Instead, [1:-1] is present when writing the value.
-                    'type': properties.get('type')[3:-1],                       
-                    'time': properties.get('time')
-                })
 
-# Write the organized data into separate markdown files
-if not os.path.exists(output_folder_path):
-    os.makedirs(output_folder_path)  # Create the output folder if it doesn't exist
+def process_workouts():
+    """Upgrade every log. Returns the exercise names found and the number of changed logs."""
+    exercises = {}
+    changed = 0
+    for path in sorted(WORKOUTS_FOLDER.rglob("*.md")):
+        text = read(path)
+        match = FRONTMATTER.match(text)
+        if not match:
+            print(f"Skipped (no properties): {path.name}")
+            continue
 
-for exercise, workouts in workouts_by_exercise.items():
-    # Create a markdown file for each exercise
-    exercise_to_string = str({exercise})
-    file_name = exercise_to_string[3:-3] + ".md"
-    output_file_path = os.path.join(output_folder_path, file_name)
-    
-    with open(output_file_path, 'w') as output_file:
+        properties = upgrade_properties(match.group(1))
+        if properties != match.group(1):
+            write(path, text[:match.start(1)] + properties + text[match.end(1):])
+            changed += 1
+
+        name = exercise_name(get_property(properties, "exercise") or "")
+        if not name:
+            print(f"Skipped (no exercise chosen): {path.name}")
+        elif NOT_ALLOWED_IN_NAME.search(name):
+            print(f"Skipped (exercise name cannot be used as a page name): {path.name}")
+        else:
+            exercises.setdefault(name.lower(), name)
+    return sorted(exercises.values()), changed
 
 
-        Graph1 = '```dataviewjs\nconst pages = dv.pages("#workouts").where(p => (p.exercise =='
-        Graph2 = '))\nconst dates = pages.map(p => p.file.name)\nconst weight = pages.map(p => p.weight).values\nconst exercise = pages.map(p => p.exercise)\nconst chartData = {type: "line",data: {labels: dates,datasets: [{label: "Weight (kg)",data: weight,backgroundColor: ["rgba(53, 252, 167, 1)"],borderColor: ["rgba(138, 102, 204, 0.8)"],borderWidth: 1.5,spanGaps: true,}],},};\ndv.span("**'
-        Graph3 = ' Tracker**")\nwindow.renderChart(chartData, this.container)\n```\n'
-        Graph = Graph1 + exercise + Graph2 + exercise[2:-1] + Graph3
-
-        output_file.write(f"{Graph}")
-
+def new_page(template, name):
+    """Fill in the exercise page template for one exercise."""
+    search = "https://www.youtube.com/results?search_query=" + quote_plus(f"{name} proper form")
+    page = re.sub(r"^video:[^\r\n]*", lambda _: f'exercise: "[[{name}]]"\nvideo: {search}', template, count=1, flags=re.MULTILINE)
+    return page
 
 
-        output_file.write(f"#{exercise[1:-1]} Workouts\n\n")
-        Table1 = '```dataview \nTABLE date_of_workout AS "Date", sets AS "Number of Sets",reps AS "Number of Reps", weight AS "Weight in Kg" \n SORT file.name DESC \nWHERE exercise =' 
-        Table2 = "\n```\n"
-        Table = Table1 + exercise + Table2   
-        output_file.write(f"{Table}")
-        
-        for workout in workouts:
-            output_file.write(f"### Date: {workout['date_of_workout'][1:-1]}\n")
-            output_file.write(f"- Sets: {workout['sets']}\n")
-            output_file.write(f"- Reps: {workout['reps']}\n")
+def create_pages(exercises):
+    """Create the missing exercise pages, and fill in pages that were left empty."""
+    template = read(PAGE_TEMPLATE)
+    template_body = template[FRONTMATTER.match(template).end():]
+    EXERCISES_FOLDER.mkdir(exist_ok=True)
 
-            output_file.write(f"- Weight: {workout['weight'][1:-1]} kg\n")
+    # Notes anywhere in the vault count, because Obsidian links find them by name
+    existing = {
+        path.stem.lower(): path
+        for path in VAULT.rglob("*.md")
+        if not any(part.startswith(".") for part in path.relative_to(VAULT).parts)
+    }
 
-            output_file.write(f"- Type:{workout['type']}\n\n")
-    print(f"File written: {output_file_path}")
+    created = 0
+    for name in exercises:
+        if name.lower() not in existing:
+            write(EXERCISES_FOLDER / f"{name}.md", new_page(template, name))
+            print(f"Created: Exercises/{name}.md")
+            created += 1
+
+    for path in sorted(EXERCISES_FOLDER.glob("*.md")):
+        text = read(path)
+        properties = FRONTMATTER.match(text)
+        if not text.strip():
+            write(path, new_page(template, path.stem))
+        elif properties and not text[properties.end():].strip():
+            write(path, text[:properties.end()].rstrip() + "\n" + template_body)
+        else:
+            continue
+        print(f"Filled in the empty page: Exercises/{path.name}")
+    return created
 
 
+def main():
+    for needed in (WORKOUTS_FOLDER, PAGE_TEMPLATE):
+        if not needed.exists():
+            print(f"Cannot find {needed}\nKeep this script in the top folder of the vault.")
+            return 1
+    exercises, changed = process_workouts()
+    created = create_pages(exercises)
+    print(f"Done. {len(exercises)} exercises, {changed} logs upgraded, {created} pages created.")
+    return 0
 
 
-    
+if __name__ == "__main__":
+    if sys.stdout:
+        sys.stdout.reconfigure(errors="replace")  # some Windows consoles cannot show every character
+    exit_code = main()
+    # When started by a click on Windows the window would close before it can be read
+    if os.name == "nt" and sys.stdin and sys.stdin.isatty():
+        input("Press Enter to close...")
+    sys.exit(exit_code)

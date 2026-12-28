@@ -1,0 +1,13 @@
+{
+  "types": {
+    "date_of_workout": "date",
+    "exercise": "text",
+    "sets": "number",
+    "reps": "number",
+    "weight": "number",
+    "weight_lbs": "number",
+    "type": "text",
+    "video": "text",
+    "period_date": "date"
+  }
+}

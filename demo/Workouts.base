@@ -1,0 +1,360 @@
+filters:
+  and:
+    - file.hasTag("workouts")
+    - '!file.inFolder("Log/templates")'
+formulas:
+  day: 'if(date_of_workout, date(date_of_workout))'
+  workout_day: 'if(formula.day, formula.day.format("YYYY-MM-DD dddd"))'
+  week: 'if(formula.day, formula.day.format("GGGG-[W]WW"))'
+  month: 'if(formula.day, formula.day.format("YYYY-MM"))'
+  quarter: 'if(formula.day, formula.day.format("YYYY-[Q]Q"))'
+  year: 'if(formula.day, formula.day.format("YYYY"))'
+  shown_day: 'if(this.period_date, date(this.period_date), today())'
+  logged_weight: 'if(!weight.isEmpty(), weight.toString(), if(!weight_lbs.isEmpty(), weight_lbs.toString() + " lbs"))'
+  kg: 'if(/^\s*\d+(\.\d+|,\d{1,2})?\s*(lbs?|pounds?|#|kgs?|kilos?|kilograms?)?\.?\s*$/i.matches(formula.logged_weight.toString()), if(/lb|pound|#/i.matches(formula.logged_weight.toString()), (number(formula.logged_weight.toString().replace(/[^\d.,]/g, "").replace(",", ".").replace(/\.$/, "")) * 0.45359237).round(2), number(formula.logged_weight.toString().replace(/[^\d.,]/g, "").replace(",", ".").replace(/\.$/, ""))))'
+  volume: 'if(sets && reps && formula.kg, (number(sets) * number(reps) * formula.kg).round(1))'
+  video: 'if(exercise.asFile().properties.video, link(exercise.asFile().properties.video, "▶ Watch"))'
+properties:
+  note.exercise:
+    displayName: Exercise
+  note.sets:
+    displayName: Sets
+  note.reps:
+    displayName: Reps
+  formula.logged_weight:
+    displayName: Weight (as logged)
+  note.type:
+    displayName: Type
+  file.name:
+    displayName: File
+  formula.workout_day:
+    displayName: Date
+  formula.kg:
+    displayName: Weight (kg)
+  formula.volume:
+    displayName: Volume (kg)
+  formula.video:
+    displayName: Video
+  formula.week:
+    displayName: Week
+  formula.month:
+    displayName: Month
+  formula.quarter:
+    displayName: Quarter
+  formula.year:
+    displayName: Year
+newItemFolder: Log/workouts
+views:
+  - type: table
+    name: All Workouts
+    order:
+      - formula.workout_day
+      - note.exercise
+      - note.sets
+      - note.reps
+      - formula.logged_weight
+      - formula.kg
+      - formula.volume
+      - note.type
+      - formula.video
+      - file.name
+    sort:
+      - property: formula.workout_day
+        direction: DESC
+      - property: note.exercise
+        direction: ASC
+      - property: note.type
+        direction: ASC
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Last 7 Days
+    filters:
+      and:
+        - 'formula.day > today() - "7d"'
+    groupBy:
+      property: formula.workout_day
+      direction: DESC
+    order:
+      - note.exercise
+      - note.sets
+      - note.reps
+      - formula.kg
+      - note.type
+      - formula.video
+      - file.name
+    sort:
+      - property: note.exercise
+        direction: ASC
+      - property: note.type
+        direction: ASC
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Same Weekday
+    filters:
+      and:
+        - 'formula.day < today()'
+        - 'formula.day.format("dddd") == today().format("dddd")'
+    groupBy:
+      property: formula.workout_day
+      direction: DESC
+    order:
+      - note.exercise
+      - note.sets
+      - note.reps
+      - formula.kg
+      - note.type
+      - formula.video
+      - file.name
+    sort:
+      - property: note.exercise
+        direction: ASC
+      - property: note.type
+        direction: ASC
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: This Exercise
+    filters:
+      and:
+        - 'exercise.linksTo(this.file)'
+    order:
+      - formula.workout_day
+      - note.sets
+      - note.reps
+      - formula.logged_weight
+      - formula.kg
+      - formula.volume
+      - note.type
+      - file.name
+    sort:
+      - property: formula.workout_day
+        direction: DESC
+      - property: file.name
+        direction: DESC
+    summaries:
+      formula.workout_day: Unique
+      note.sets: Sum
+      formula.kg: Max
+      formula.volume: Sum
+  - type: table
+    name: This Week
+    filters:
+      and:
+        - 'formula.week == formula.shown_day.format("GGGG-[W]WW")'
+    groupBy:
+      property: note.exercise
+      direction: ASC
+    order:
+      - formula.workout_day
+      - note.sets
+      - note.reps
+      - formula.kg
+      - formula.volume
+      - note.type
+    sort:
+      - property: formula.workout_day
+        direction: ASC
+      - property: note.type
+        direction: ASC
+      - property: file.name
+        direction: ASC
+    summaries:
+      formula.workout_day: Unique
+      note.sets: Sum
+      formula.kg: Max
+      formula.volume: Sum
+  - type: table
+    name: All Weeks
+    groupBy:
+      property: formula.week
+      direction: DESC
+    order:
+      - formula.workout_day
+      - note.exercise
+      - note.sets
+      - note.reps
+      - formula.kg
+      - formula.volume
+      - note.type
+    sort:
+      - property: formula.workout_day
+        direction: DESC
+      - property: note.exercise
+        direction: ASC
+      - property: note.type
+        direction: ASC
+      - property: file.name
+        direction: ASC
+    summaries:
+      note.exercise: Unique
+      formula.workout_day: Unique
+      note.sets: Sum
+      formula.kg: Max
+      formula.volume: Sum
+  - type: table
+    name: This Month
+    filters:
+      and:
+        - 'formula.month == formula.shown_day.format("YYYY-MM")'
+    groupBy:
+      property: note.exercise
+      direction: ASC
+    order:
+      - formula.workout_day
+      - note.sets
+      - note.reps
+      - formula.kg
+      - formula.volume
+      - note.type
+    sort:
+      - property: formula.workout_day
+        direction: ASC
+      - property: note.type
+        direction: ASC
+      - property: file.name
+        direction: ASC
+    summaries:
+      formula.workout_day: Unique
+      note.sets: Sum
+      formula.kg: Max
+      formula.volume: Sum
+  - type: table
+    name: All Months
+    groupBy:
+      property: formula.month
+      direction: DESC
+    order:
+      - formula.workout_day
+      - note.exercise
+      - note.sets
+      - note.reps
+      - formula.kg
+      - formula.volume
+      - note.type
+    sort:
+      - property: formula.workout_day
+        direction: DESC
+      - property: note.exercise
+        direction: ASC
+      - property: note.type
+        direction: ASC
+      - property: file.name
+        direction: ASC
+    summaries:
+      note.exercise: Unique
+      formula.workout_day: Unique
+      note.sets: Sum
+      formula.kg: Max
+      formula.volume: Sum
+  - type: table
+    name: This Quarter
+    filters:
+      and:
+        - 'formula.quarter == formula.shown_day.format("YYYY-[Q]Q")'
+    groupBy:
+      property: note.exercise
+      direction: ASC
+    order:
+      - formula.workout_day
+      - note.sets
+      - note.reps
+      - formula.kg
+      - formula.volume
+      - note.type
+    sort:
+      - property: formula.workout_day
+        direction: ASC
+      - property: note.type
+        direction: ASC
+      - property: file.name
+        direction: ASC
+    summaries:
+      formula.workout_day: Unique
+      note.sets: Sum
+      formula.kg: Max
+      formula.volume: Sum
+  - type: table
+    name: All Quarters
+    groupBy:
+      property: formula.quarter
+      direction: DESC
+    order:
+      - formula.workout_day
+      - note.exercise
+      - note.sets
+      - note.reps
+      - formula.kg
+      - formula.volume
+      - note.type
+    sort:
+      - property: formula.workout_day
+        direction: DESC
+      - property: note.exercise
+        direction: ASC
+      - property: note.type
+        direction: ASC
+      - property: file.name
+        direction: ASC
+    summaries:
+      note.exercise: Unique
+      formula.workout_day: Unique
+      note.sets: Sum
+      formula.kg: Max
+      formula.volume: Sum
+  - type: table
+    name: This Year
+    filters:
+      and:
+        - 'formula.year == formula.shown_day.format("YYYY")'
+    groupBy:
+      property: note.exercise
+      direction: ASC
+    order:
+      - formula.workout_day
+      - note.sets
+      - note.reps
+      - formula.kg
+      - formula.volume
+      - note.type
+    sort:
+      - property: formula.workout_day
+        direction: ASC
+      - property: note.type
+        direction: ASC
+      - property: file.name
+        direction: ASC
+    summaries:
+      formula.workout_day: Unique
+      note.sets: Sum
+      formula.kg: Max
+      formula.volume: Sum
+  - type: table
+    name: All Years
+    groupBy:
+      property: formula.year
+      direction: DESC
+    order:
+      - formula.workout_day
+      - note.exercise
+      - note.sets
+      - note.reps
+      - formula.kg
+      - formula.volume
+      - note.type
+    sort:
+      - property: formula.workout_day
+        direction: DESC
+      - property: note.exercise
+        direction: ASC
+      - property: note.type
+        direction: ASC
+      - property: file.name
+        direction: ASC
+    summaries:
+      note.exercise: Unique
+      formula.workout_day: Unique
+      note.sets: Sum
+      formula.kg: Max
+      formula.volume: Sum
