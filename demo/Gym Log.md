@@ -1,19 +1,19 @@
 # Daily Workout Log
 
-```button
-name Add Exercise
-type command
-action QuickAdd: New Exercise
-color blue
-```
+> [!tip] [Add Exercise](obsidian://unique)
 
-```dataviewjs
-let pages = dv.pages("#workouts").where(b => b.date_of_workout >= DateTime.now().minus({weeks:1})).groupBy(b => b.date_of_workout)
+**Summaries:** [[Weekly Summary|Weekly]] · [[Monthly Summary|Monthly]] · [[Quarterly Summary|Quarterly]] · [[Annual Summary|Annual]]
 
-for (let group of pages.sort(d => d.key, 'desc')) { 
-	dv.header(6, group.key);
-	dv.table(["File", "Exercise", "Set", "Reps", "Weight"], 
-		group.rows 
-			.sort(k => k.type, 'asc')
-			.map(k => [k.file.link, k["exercise"], k["sets"], k["reps"], k["weight"]]))
-}
+## Last 7 days
+
+![[Workouts.base#Last 7 Days]]
+
+## Previous workouts on this weekday
+
+The most recent one is at the top.
+
+![[Workouts.base#Same Weekday]]
+
+## Tools
+
+[[Exercise Seperator.py|Run Exercise Seperator.py]] to upgrade old logs and create missing exercise pages.
